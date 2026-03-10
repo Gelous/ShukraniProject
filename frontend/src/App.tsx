@@ -3,7 +3,7 @@ import './App.css';
 
 function App() {
   const [isConnected, setIsConnected] = useState(false);
-  const [generatedCode, setGeneratedCode] = useState<string>('<!-- Summon the Alchemist to start! -->');
+  const [generatedCode, setGeneratedCode] = useState<string>('<!-- Summon Nano Banana to start! -->');
   const [isThinking, setIsThinking] = useState(false);
   const [textInput, setTextInput] = useState('');
   const [streamingText, setStreamingText] = useState('');
@@ -23,24 +23,23 @@ function App() {
 
   const connectToGemini = () => {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    // Use the current hostname but port 8080 for the backend server
     const host = window.location.hostname;
     const wsUrl = `${protocol}//${host}:8080`;
     
-    console.log(`Connecting to Alchemist at ${wsUrl}...`);
+    console.log(`Connecting to Nano Banana at ${wsUrl}...`);
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 
     ws.onopen = () => {
       setIsConnected(true);
-      console.log('Alchemist connected successfully!');
+      console.log('Nano Banana connected!');
       ws.send(JSON.stringify({ type: 'start' }));
-      setGeneratedCode('<!-- I am listening! Show me a sketch and type a command. -->');
+      setGeneratedCode('<!-- Nano Banana is listening! Describe an image edit or UI idea. -->');
     };
 
     ws.onerror = (err) => {
       console.error('WebSocket Error:', err);
-      alert('Failed to summon the Alchemist. Is the backend running on port 8080?');
+      alert('Failed to summon Nano Banana. Is the backend running?');
     };
 
     ws.onmessage = (event) => {
@@ -52,6 +51,7 @@ function App() {
         setIsThinking(false);
         const codeMatch = message.fullText.match(/```(?:html|tsx|jsx|css)?\n([\s\S]*?)```/);
         if (codeMatch && codeMatch[1]) setGeneratedCode(codeMatch[1]);
+        else setGeneratedCode(`<!-- Nano Banana Output -->\n<div class="p-8 text-center bg-gray-100 rounded-lg"><p class="text-xl text-gray-700">${message.fullText}</p></div>`);
         setStreamingText('');
       }
       if (message.type === 'error') alert("ERROR: " + message.message);
@@ -67,7 +67,6 @@ function App() {
     setIsThinking(true);
     setStreamingText('');
 
-    // Capture the current frame from the camera
     const canvas = document.createElement('canvas');
     canvas.width = 640; canvas.height = 480;
     const ctx = canvas.getContext('2d');
@@ -76,7 +75,7 @@ function App() {
 
     wsRef.current.send(JSON.stringify({
       type: 'command',
-      text: textInput || "Generate code based on this sketch.",
+      text: textInput || "Edit this image or generate a UI based on it.",
       image: base64Image
     }));
     setTextInput('');
@@ -86,9 +85,9 @@ function App() {
     <div className="alchemist-container">
       <div className="sidebar">
         <div className="header">
-          <h1>UI Alchemist</h1>
+          <h1>Nano Banana</h1>
           <div className={`status-dot ${isConnected ? 'online' : 'offline'}`}></div>
-          {isThinking && <span className="thinking-tag">Alchemizing...</span>}
+          {isThinking && <span className="thinking-tag">Processing...</span>}
         </div>
 
         <div className="video-wrapper">
@@ -100,7 +99,7 @@ function App() {
             className={`action-btn ${isConnected ? 'stop' : 'start'}`}
             onClick={isConnected ? () => wsRef.current?.close() : connectToGemini}
           >
-            {isConnected ? 'Stop Session' : 'Summon Alchemist'}
+            {isConnected ? 'End Session' : 'Summon Nano Banana'}
           </button>
         </div>
 
@@ -108,7 +107,7 @@ function App() {
           <textarea 
             value={textInput}
             onChange={(e) => setTextInput(e.target.value)}
-            placeholder="Describe the UI or hold up a sketch..."
+            placeholder="Edit this photo, change background, or generate UI..."
             disabled={!isConnected}
           />
           <button 
@@ -116,20 +115,20 @@ function App() {
             disabled={!isConnected || isThinking}
             className="action-btn start"
           >
-            Cast Spell (Generate)
+            Generate (Nano Banana)
           </button>
         </div>
 
         <div className="cloud-section">
-          <button onClick={() => wsRef.current?.send(JSON.stringify({ type: 'save_design', code: generatedCode, designName: 'Alchemist UI' }))} className="action-btn" style={{ background: '#22c55e' }}>
-            Save to Cloud
+          <button onClick={() => wsRef.current?.send(JSON.stringify({ type: 'save_design', code: generatedCode, designName: 'Nano Banana Output' }))} className="action-btn" style={{ background: '#22c55e' }}>
+            Save Design
           </button>
         </div>
       </div>
 
       <div className="main-stage">
         <div className="preview-header">
-           <h3>Live Alchemy Preview</h3>
+           <h3>Nano Banana Output</h3>
         </div>
         <div className="preview-content">
           <iframe srcDoc={`<html><head><script src="https://cdn.tailwindcss.com"></script><style>body { background: white; min-height: 100vh; padding: 20px; font-family: sans-serif; }</style></head><body>${generatedCode}</body></html>`} title="preview" />

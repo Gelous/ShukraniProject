@@ -23,12 +23,12 @@ const db = new Firestore({
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY as string);
 const model = genAI.getGenerativeModel({ 
     model: "gemini-2.5-flash",
-    systemInstruction: "You are the Gemini 3 UI Alchemist. When given a sketch or a command, instantly generate high-quality HTML/Tailwind CSS code blocks. Focus on modern aesthetics, interactive elements, and accessible design. For images, use high-quality, valid Unsplash URLs or reliable placeholders from https://picsum.photos/800/600. Only return the code inside triple backticks."
+    systemInstruction: "You are Nano Banana (Gemini 2.5 Flash Image), an advanced AI specialized in image generation, editing, and UI design. When given a sketch or command, you can generate high-quality HTML/Tailwind CSS code OR describe image modifications in detail. Focus on context awareness, natural shadows, and perspective. Always return code inside triple backticks and image descriptions as clear, actionable text."
 });
 
 const port = process.env.PORT || 8080;
 const server = app.listen(port, () => {
-    console.log(`ALCHEMIST PRO: Listening on port ${port}`);
+    console.log(`NANO BANANA PRO: Listening on port ${port}`);
 });
 
 const wss = new WebSocketServer({ server });
