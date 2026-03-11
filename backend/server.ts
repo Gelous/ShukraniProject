@@ -22,9 +22,17 @@ const db = new Firestore({
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY as string);
 const model = genAI.getGenerativeModel({ 
-    model: "gemini-2.5-flash",
-    systemInstruction: "You are Nano Banana (Gemini 2.5 Flash Image), an advanced AI specialized in image generation, editing, and UI design. When given a sketch or command, you can generate high-quality HTML/Tailwind CSS code OR describe image modifications in detail. Focus on context awareness, natural shadows, and perspective. Always return code inside triple backticks and image descriptions as clear, actionable text."
-});
+    model: "gemini-3-flash-preview",
+    systemInstruction: "You are a UI Alchemist. If an image is provided, it is a DRAWN SKETCH of a UI layout; follow its structure. If text is provided, it is an INSTRUCTION for content or style; follow it exactly. COMBINE both: use the sketch for layout and the text for specific changes. DO NOT create 'webcam interfaces'. If no image is provided, rely only on text. Be extremely concise in speech (max 10 words). Always return code in triple backticks."
+}, { apiVersion: 'v1beta' });
+
+// Add a custom fetch with a longer timeout (120 seconds)
+const customFetch = (url: string, options: any) => {
+    return fetch(url, {
+        ...options,
+        signal: AbortSignal.timeout(120000) // 120 second timeout
+    });
+};
 
 const port = process.env.PORT || 8080;
 const server = app.listen(port, () => {
@@ -44,11 +52,16 @@ wss.on('connection', (ws) => {
                 ws.send(JSON.stringify({ type: 'ready', message: 'Alchemist is awake!' }));
             }
 
-            // HANDLE MULTIMODAL COMMAND (Image + Text)
+            // HANDLE MULTIMODAL COMMAND (Image + Text + Context)
             if (data.type === 'command') {
-                console.log('DEBUG: Processing Alchemist Command...');
+                console.log('DEBUG: Processing Nano Banana Command...');
                 
-                const parts: any[] = [{ text: data.text || "Generate the UI based on this sketch." }];
+                let prompt = data.text || "Generate the UI based on this sketch.";
+                if (data.context && data.context !== '<!-- Summon Nano Banana to start! -->' && !data.context.includes('Nano Banana is listening')) {
+                    prompt = `MODIFY the following existing code based on this new instruction: "${data.text}". \n\nEXISTING CODE:\n${data.context}\n\nKeep the overall style but apply the requested change precisely. Only return the updated code in triple backticks.`;
+                }
+
+                const parts: any[] = [{ text: prompt }];
                 
                 if (data.image) {
                     parts.push({
@@ -66,6 +79,7 @@ wss.on('connection', (ws) => {
                     attempts++;
                     try {
                         console.log(`DEBUG: Generation attempt ${attempts}/${maxAttempts}...`);
+                        // Use the default model generateContentStream but with retry and timeout awareness
                         const result = await model.generateContentStream(parts);
                         
                         let fullText = "";
@@ -80,8 +94,9 @@ wss.on('connection', (ws) => {
                         console.error(`DEBUG: Gemini API Error (Attempt ${attempts}):`, geminiError);
                         
                         if (attempts < maxAttempts) {
-                            console.log('DEBUG: Retrying in 1 second...');
-                            await new Promise(resolve => setTimeout(resolve, 1000));
+                            const delay = attempts * 1000;
+                            console.log(`DEBUG: Retrying in ${delay}ms...`);
+                            await new Promise(resolve => setTimeout(resolve, delay));
                             return tryGenerate();
                         }
 
