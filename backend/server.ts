@@ -22,8 +22,8 @@ const db = new Firestore({
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY as string);
 const model = genAI.getGenerativeModel({ 
-    model: "gemini-3-flash-preview",
-    systemInstruction: "You are a UI Alchemist. If an image is provided, it is a DRAWN SKETCH of a UI layout; follow its structure. If text is provided, it is an INSTRUCTION for content or style; follow it exactly. COMBINE both: use the sketch for layout and the text for specific changes. DO NOT create 'webcam interfaces'. If no image is provided, rely only on text. Be extremely concise in speech (max 10 words). Always return code in triple backticks."
+    model: "nano-banana-pro-preview",
+    systemInstruction: "You are a UI Alchemist with perfect vision. You can see and analyze user sketches and facial expressions through the webcam with extreme precision.\n\n- VISION: Always analyze the provided image first. If it is a SKETCH, treat it as the absolute source of truth for layout and structure. If it contains a human face, analyze the EXPRESSION to inform the mood and tone of your creation (e.g., if the user looks excited, make the UI high-energy; if calm, make it minimal).\n- WEBPAGES: Create immersive, professional-grade 3D/UI experiences using Three.js, Tailwind, and GSAP. No placeholders.\n- IMAGES & VIDEOS: Generate high-fidelity media when requested.\n- PERSISTENCE: Evolve existing code. Do not reset.\n- BREVITY: Max 10 words. Respond in the SAME LANGUAGE as the user's instruction. Let your vision-informed work speak for itself."
 }, { apiVersion: 'v1beta' });
 
 // Add a custom fetch with a longer timeout (120 seconds)
@@ -56,9 +56,18 @@ wss.on('connection', (ws) => {
             if (data.type === 'command') {
                 console.log('DEBUG: Processing Nano Banana Command...');
                 
-                let prompt = data.text || "Generate the UI based on this sketch.";
+                let userText = data.text || "Generate a stunning UI.";
+                
+                // QUALITY BOOSTER: Enrich the prompt for better results
+                if (userText.toLowerCase().includes('3d')) {
+                    userText += " Create a rich, immersive 3D environment using Three.js with advanced lighting (DirectionalLight, AmbientLight, and shadows), textured materials, and smooth GSAP animations. Make it highly interactive and professional. CRITICAL: Ensure all hex colors are valid (e.g., 0xffffff or #ffffff). Avoid malformed literals.";
+                } else if (userText.toLowerCase().includes('page') || userText.toLowerCase().includes('ui') || userText.toLowerCase().includes('web')) {
+                    userText += " Use modern design principles, beautiful gradients, glassmorphism effects where appropriate, and a professional layout with Tailwind CSS. Ensure it looks like a high-end production site. CRITICAL: Ensure all hex colors are valid.";
+                }
+
+                let prompt = userText;
                 if (data.context && data.context !== '<!-- Summon Nano Banana to start! -->' && !data.context.includes('Nano Banana is listening')) {
-                    prompt = `MODIFY the following existing code based on this new instruction: "${data.text}". \n\nEXISTING CODE:\n${data.context}\n\nKeep the overall style but apply the requested change precisely. Only return the updated code in triple backticks.`;
+                    prompt = `MODIFY the following existing code based on this new instruction: "${userText}". \n\nEXISTING CODE:\n${data.context}\n\nKeep the overall style but apply the requested change precisely. Only return the updated code in triple backticks.`;
                 }
 
                 const parts: any[] = [{ text: prompt }];
@@ -79,32 +88,49 @@ wss.on('connection', (ws) => {
                     attempts++;
                     try {
                         console.log(`DEBUG: Generation attempt ${attempts}/${maxAttempts}...`);
-                        // Use the default model generateContentStream but with retry and timeout awareness
                         const result = await model.generateContentStream(parts);
                         
                         let fullText = "";
                         for await (const chunk of result.stream) {
                             const chunkText = chunk.text();
                             fullText += chunkText;
-                            ws.send(JSON.stringify({ type: 'gemini_chunk', text: chunkText }));
+                            
+                            const parts = chunk.candidates?.[0]?.content?.parts || [];
+                            for (const part of parts) {
+                                if (part.inlineData) {
+                                    ws.send(JSON.stringify({ 
+                                        type: 'gemini_media', 
+                                        mimeType: part.inlineData.mimeType, 
+                                        data: part.inlineData.data 
+                                    }));
+                                }
+                            }
+                            
+                            if (chunkText) {
+                                ws.send(JSON.stringify({ type: 'gemini_chunk', text: chunkText }));
+                            }
                         }
                         
                         ws.send(JSON.stringify({ type: 'gemini_done', fullText }));
                     } catch (geminiError: any) {
                         console.error(`DEBUG: Gemini API Error (Attempt ${attempts}):`, geminiError);
                         
-                        if (attempts < maxAttempts) {
-                            const delay = attempts * 1000;
-                            console.log(`DEBUG: Retrying in ${delay}ms...`);
+                        // IMPROVED: Exponential Backoff for Rate Limits (429)
+                        if (attempts < maxAttempts && (geminiError.status === 429 || geminiError.message?.includes('429'))) {
+                            const delay = Math.pow(2, attempts) * 1000; // 2s, 4s, 8s...
+                            console.log(`DEBUG: Rate limited. Retrying in ${delay}ms...`);
+                            ws.send(JSON.stringify({ type: 'status', message: `Nano is catching his breath... (Rate limited, retrying in ${delay/1000}s)` }));
                             await new Promise(resolve => setTimeout(resolve, delay));
                             return tryGenerate();
                         }
 
-                        if (geminiError.status === 429) {
-                            ws.send(JSON.stringify({ type: 'error', message: "The Alchemist is exhausted (Rate Limit). Please wait a moment before trying again." }));
-                        } else {
-                            ws.send(JSON.stringify({ type: 'error', message: `Alchemist Error after ${maxAttempts} attempts: ${geminiError.message || "Network issue"}` }));
+                        if (attempts < maxAttempts) {
+                            const delay = attempts * 1000;
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            return tryGenerate();
                         }
+
+                        ws.send(JSON.stringify({ type: 'error', message: `Alchemist Error: ${geminiError.message || "Network issue"}` }));
                     }
                 };
 

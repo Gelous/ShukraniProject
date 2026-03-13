@@ -1,0 +1,8 @@
+node_modules
+dist
+package-lock.json
+.git
+server.log
+backend/node_modules
+frontend/node_modules
+frontend/dist
